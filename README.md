@@ -1,0 +1,124 @@
+# Demo A · Servidor MCP BOE en español
+
+Servidor FastAPI que expone una herramienta tipo MCP/JSON-RPC llamada `search_boedoc`. Es una demo autocontenida para entrevistas: busca en un pequeño corpus BOE de ejemplo, normaliza `boe_id`, segmenta texto y devuelve `chunk_sha256` para trazabilidad.
+
+## Qué incluye
+
+- API FastAPI con endpoints `/mcp/tool.invoke`, `/healthz`, `/metrics`.
+- Herramienta `search_boedoc(query, lang="es")`.
+- Manifest MCP en `manifests/mcp.json`.
+- Observabilidad: Prometheus metrics + trazas OpenTelemetry vía OTLP/Collector.
+- Tests unitarios y smoke tests.
+- Docker Compose para WSL2 Ubuntu.
+- Compose de producción básico con variables y healthcheck.
+
+## Estructura
+
+```text
+app/
+  main.py              # API JSON-RPC/MCP
+  tools/boe.py         # Tool de búsqueda BOE
+  observability.py     # Prometheus + OTEL
+  models.py            # Schemas Pydantic
+  data/boe_samples.json
+manifests/mcp.json
+tests/
+ci/docker-compose.boe.yml
+otel/collector.yaml
+Dockerfile
+docker-compose.yml
+docker-compose.prod.yml
+Makefile
+```
+
+## Requisitos
+
+- Docker Desktop con integración WSL2 o Docker Engine en Ubuntu WSL2.
+- `make` opcional.
+
+## Arranque local
+
+```bash
+cp .env.example .env
+make up
+make smoke
+```
+
+Equivalente sin `make`:
+
+```bash
+docker compose up -d --build
+curl -s -X POST http://localhost:8000/mcp/tool.invoke \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":"1","method":"tool.invoke","params":{"tool":"search_boedoc","input":{"query":"contrato administrativo","lang":"es"}}}' | jq
+```
+
+La respuesta debe contener `boe_id` y `chunks[*].chunk_sha256`.
+
+## Ejecutar tests
+
+```bash
+make test
+```
+
+## Endpoints
+
+### `POST /mcp/tool.invoke`
+
+Payload:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "1",
+  "method": "tool.invoke",
+  "params": {
+    "tool": "search_boedoc",
+    "input": {"query": "contrato administrativo", "lang": "es"}
+  }
+}
+```
+
+### `GET /metrics`
+
+Métricas Prometheus.
+
+### `GET /healthz`
+
+Healthcheck.
+
+## Observabilidad
+
+Levanta Prometheus, Grafana y OTEL Collector:
+
+```bash
+docker compose --profile observability up -d --build
+```
+
+URLs locales:
+
+- API: `http://localhost:8000`
+- Prometheus: `http://localhost:9090`
+- Grafana: `http://localhost:3000` (`admin/admin`)
+
+El servicio exporta:
+
+- contador `mcp_tool_invocations_total`
+- histograma `mcp_tool_latency_seconds`
+- spans OTEL: `mcp.tool.invoke`, `boe.search`, `boe.rank`
+
+## Despliegue producción Docker
+
+```bash
+cp .env.example .env.prod
+# editar .env.prod si procede
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+```
+
+Para un VPS barato, sitúa Nginx/Caddy delante y expón únicamente `8000` internamente. Recomendado: TLS en proxy, firewall y `MCP_API_KEY` obligatoria.
+
+## Seguridad y límites
+
+- La demo no descarga BOE real; usa corpus local permisivo de ejemplo para reproducibilidad.
+- En producción, añade rate limiting en el proxy y autenticación fuerte.
+- El hashing SHA-256 es por chunk de texto normalizado.

@@ -1,0 +1,29 @@
+{
+  "name": "boe-tools-es",
+  "version": "1.0.0",
+  "tools": [
+    {
+      "name": "search_boedoc",
+      "description": "Busca documentos BOE en español y devuelve boe_id y chunk_sha256.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "lang": {
+            "type": "string",
+            "default": "es"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 5
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    }
+  ]
+}

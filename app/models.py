@@ -1,0 +1,13 @@
+from pydantic import BaseModel, Field
+from typing import Any, Optional
+
+class JsonRpcRequest(BaseModel):
+    jsonrpc: str = "2.0"
+    id: Optional[str | int] = None
+    method: str
+    params: dict[str, Any] = Field(default_factory=dict)
+
+class ToolInput(BaseModel):
+    query: str
+    lang: str = "es"
+    limit: int = Field(default=5, ge=1)

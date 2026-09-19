@@ -1,0 +1,49 @@
+import os, time, secrets
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import Response
+from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
+from opentelemetry import trace
+from .models import JsonRpcRequest, ToolInput
+from .observability import setup_otel, TOOL_INVOCATIONS, TOOL_LATENCY
+from .tools.boe import search_boedoc
+
+app = FastAPI(title="MCP BOE Tool ES", version="1.0.0")
+tracer = setup_otel(app)
+
+@app.get("/healthz")
+def healthz():
+    return {"status": "ok", "service": "mcp-boe-tool-es"}
+
+@app.get("/metrics")
+def metrics():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+@app.post("/mcp/tool.invoke")
+def tool_invoke(req: JsonRpcRequest, x_api_key: str | None = Header(default=None)):
+    expected = os.getenv("MCP_API_KEY")
+    if expected:
+        # Solo en modo local se admite la ausencia de cabecera (dev). En cualquier
+        # otro caso se exige la clave exacta; una cabecera vacía NO es válida.
+        allow_missing = os.getenv("APP_ENV") == "local"
+        valid = x_api_key is not None and secrets.compare_digest(x_api_key, expected)
+        if not valid and not (allow_missing and x_api_key is None):
+            raise HTTPException(status_code=401, detail="invalid api key")
+    if req.method != "tool.invoke":
+        return {"jsonrpc": "2.0", "id": req.id, "error": {"code": -32601, "message": "method not found"}}
+    tool = req.params.get("tool")
+    if tool != "search_boedoc":
+        return {"jsonrpc": "2.0", "id": req.id, "error": {"code": -32602, "message": "unknown tool"}}
+    start = time.perf_counter()
+    with tracer.start_as_current_span("mcp.tool.invoke") as span:
+        span.set_attribute("mcp.tool", tool)
+        try:
+            inp = ToolInput(**req.params.get("input", {}))
+            data = search_boedoc(inp.query, inp.lang, inp.limit)
+            TOOL_INVOCATIONS.labels(tool=tool, status="ok").inc()
+            return {"jsonrpc": "2.0", "id": req.id, "result": {"data": data}}
+        except Exception as exc:
+            TOOL_INVOCATIONS.labels(tool=tool, status="error").inc()
+            span.record_exception(exc)
+            return {"jsonrpc": "2.0", "id": req.id, "error": {"code": -32000, "message": str(exc)}}
+        finally:
+            TOOL_LATENCY.labels(tool=tool).observe(time.perf_counter() - start)

@@ -1,0 +1,40 @@
+# Secrets: never bake them into the image
+.env
+.env.*
+*.env
+!.env.example
+
+# VCS / CI metadata
+.git
+.gitignore
+.github
+.dockerignore
+
+# Python caches and local environments
+.venv
+venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
+
+# Outputs and heavy artifacts
+# NOTE: app/data/boe_samples.json must stay in the image (read at runtime),
+# so no generic "data" exclusion is used here.
+outputs
+storage
+wandb
+*.safetensors
+*.bin
+*.pt
+*.log
+
+# Not needed inside the image
+tests
+ci
+manifests
+observability
+otel
+docker-compose*.yml
+demo.html

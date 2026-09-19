@@ -1,0 +1,52 @@
+import hashlib, json, re
+from pathlib import Path
+from opentelemetry import trace
+
+DATA = Path(__file__).resolve().parents[1] / "data" / "boe_samples.json"
+tracer = trace.get_tracer(__name__)
+
+def normalize_boe_id(raw: str) -> str:
+    m = re.search(r"BOE[- ]([A-Z])[- ](\d{4})[- ](\d+)", raw.upper())
+    if not m:
+        return raw.strip().upper()
+    return f"BOE-{m.group(1)}-{m.group(2)}-{int(m.group(3))}"
+
+def chunk_hash(text: str) -> str:
+    normalized = re.sub(r"\s+", " ", text.strip()).lower()
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+def _load():
+    return json.loads(DATA.read_text(encoding="utf-8"))
+
+def _score(query: str, doc: dict) -> int:
+    terms = [t for t in re.findall(r"\w+", query.lower()) if len(t) > 2]
+    text = (doc["title"] + " " + doc["text"]).lower()
+    return sum(text.count(t) for t in terms)
+
+def _chunks(text: str):
+    parts = re.split(r"(?=Artículo \d+\.)|(?=Disposición )", text)
+    return [p.strip() for p in parts if p.strip()]
+
+def search_boedoc(query: str, lang: str = "es", limit: int = 5):
+    if limit < 1:
+        raise ValueError("limit debe ser positivo")
+    if lang != "es":
+        raise ValueError("Esta demo solo soporta lang='es'")
+    with tracer.start_as_current_span("boe.search") as span:
+        span.set_attribute("query", query)
+        docs = _load()
+        ranked = sorted(((d, _score(query, d)) for d in docs), key=lambda x: x[1], reverse=True)
+        results = []
+        for doc, score in ranked[:limit]:
+            if score <= 0 and query.strip():
+                continue
+            chunks = [{"chunk_sha256": chunk_hash(c), "text_preview": c[:350]} for c in _chunks(doc["text"])[:4]]
+            results.append({
+                "boe_id": normalize_boe_id(doc["boe_id"]),
+                "title": doc["title"],
+                "url": doc["url"],
+                "score": score,
+                "chunks": chunks,
+            })
+        span.set_attribute("results", len(results))
+        return results
