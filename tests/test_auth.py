@@ -41,3 +41,11 @@ def test_limit_upper_bound_and_non_object_input(monkeypatch):
     bad = {**PAYLOAD, "params": {"tool": "search_boedoc", "input": ["x"]}}
     r = client.post("/mcp/tool.invoke", json=bad, headers={"x-api-key": "secret"})
     assert "error" in r.json()
+
+
+def test_non_ascii_key_is_401_not_500(monkeypatch):
+    monkeypatch.setenv("MCP_API_KEY", "secret")
+    monkeypatch.setenv("APP_ENV", "prod")
+    c = TestClient(app, raise_server_exceptions=False)
+    r = c.post("/mcp/tool.invoke", json=PAYLOAD, headers={"x-api-key": b"clave-\xc3\xb1"})
+    assert r.status_code == 401

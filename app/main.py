@@ -28,7 +28,8 @@ def tool_invoke(req: JsonRpcRequest, x_api_key: str | None = Header(default=None
     if expected:
         # Solo en modo local se admite la ausencia de cabecera (dev). En cualquier
         # otro caso se exige la clave exacta; una cabecera vacía NO es válida.
-        valid = x_api_key is not None and secrets.compare_digest(x_api_key, expected)
+        # Comparar bytes: compare_digest(str, str) lanza TypeError con no-ASCII (500).
+        valid = x_api_key is not None and secrets.compare_digest(x_api_key.encode("utf-8"), expected.encode("utf-8"))
         if not valid and not (is_local and x_api_key is None):
             raise HTTPException(status_code=401, detail="invalid api key")
     elif not is_local:
