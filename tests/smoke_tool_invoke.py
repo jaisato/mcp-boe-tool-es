@@ -1,4 +1,4 @@
-import sys, requests
+import requests
 payload={"jsonrpc":"2.0","id":"smoke","method":"tool.invoke","params":{"tool":"search_boedoc","input":{"query":"contrato administrativo","lang":"es"}}}
 r=requests.post("http://localhost:8000/mcp/tool.invoke", json=payload, timeout=10)
 r.raise_for_status()

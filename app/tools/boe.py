@@ -1,4 +1,6 @@
-import hashlib, json, re
+import hashlib
+import json
+import re
 from pathlib import Path
 from opentelemetry import trace
 

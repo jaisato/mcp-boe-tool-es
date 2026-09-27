@@ -1,8 +1,9 @@
-import os, time, secrets
+import os
+import time
+import secrets
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import Response
 from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
-from opentelemetry import trace
 from .models import JsonRpcRequest, ToolInput
 from .observability import setup_otel, TOOL_INVOCATIONS, TOOL_LATENCY
 from .tools.boe import search_boedoc
