@@ -21,6 +21,18 @@ def healthz():
 def metrics():
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
+
+def _api_key_matches(received: str, expected: str) -> bool:
+    # Starlette decodifica las cabeceras como latin-1: `encode("latin-1")` recupera
+    # los bytes originales, que se comparan con la clave configurada en UTF-8.
+    # compare_digest(str, str) lanzaba TypeError con no-ASCII (500 en vez de 401).
+    try:
+        raw = received.encode("latin-1")
+    except UnicodeEncodeError:
+        return False
+    return secrets.compare_digest(raw, expected.encode("utf-8"))
+
+
 @app.post("/mcp/tool.invoke")
 def tool_invoke(req: JsonRpcRequest, x_api_key: str | None = Header(default=None)):
     expected = os.getenv("MCP_API_KEY")
@@ -28,8 +40,7 @@ def tool_invoke(req: JsonRpcRequest, x_api_key: str | None = Header(default=None
     if expected:
         # Solo en modo local se admite la ausencia de cabecera (dev). En cualquier
         # otro caso se exige la clave exacta; una cabecera vacía NO es válida.
-        # Comparar bytes: compare_digest(str, str) lanza TypeError con no-ASCII (500).
-        valid = x_api_key is not None and secrets.compare_digest(x_api_key.encode("utf-8"), expected.encode("utf-8"))
+        valid = x_api_key is not None and _api_key_matches(x_api_key, expected)
         if not valid and not (is_local and x_api_key is None):
             raise HTTPException(status_code=401, detail="invalid api key")
     elif not is_local:

@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from app.main import app
+from app.main import _api_key_matches, app
 
 client = TestClient(app)
 PAYLOAD = {
@@ -49,3 +49,14 @@ def test_non_ascii_key_is_401_not_500(monkeypatch):
     c = TestClient(app, raise_server_exceptions=False)
     r = c.post("/mcp/tool.invoke", json=PAYLOAD, headers={"x-api-key": b"clave-\xc3\xb1"})
     assert r.status_code == 401
+
+
+def test_non_ascii_configured_key_is_accepted(monkeypatch):
+    monkeypatch.setenv("MCP_API_KEY", "clave-ñ")
+    monkeypatch.setenv("APP_ENV", "prod")
+    c = TestClient(app, raise_server_exceptions=False)
+    ok = c.post("/mcp/tool.invoke", json=PAYLOAD, headers={"x-api-key": "clave-ñ".encode()})
+    assert ok.status_code == 200
+    bad = c.post("/mcp/tool.invoke", json=PAYLOAD, headers={"x-api-key": b"clave-n"})
+    assert bad.status_code == 401
+    assert _api_key_matches("\u0100", "clave-ñ") is False
