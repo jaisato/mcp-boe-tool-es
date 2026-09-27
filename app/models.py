@@ -1,9 +1,11 @@
+from typing import Any
+
 from pydantic import BaseModel, Field
-from typing import Any, Optional
+
 
 class JsonRpcRequest(BaseModel):
     jsonrpc: str = "2.0"
-    id: Optional[str | int] = None
+    id: str | int | None = None
     method: str
     params: dict[str, Any] = Field(default_factory=dict)
 

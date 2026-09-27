@@ -1,11 +1,13 @@
 import os
-import time
 import secrets
+import time
+
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import Response
-from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+
 from .models import JsonRpcRequest, ToolInput
-from .observability import setup_otel, TOOL_INVOCATIONS, TOOL_LATENCY
+from .observability import TOOL_INVOCATIONS, TOOL_LATENCY, setup_otel
 from .tools.boe import search_boedoc
 
 app = FastAPI(title="MCP BOE Tool ES", version="1.0.0")
@@ -44,12 +46,12 @@ def tool_invoke(req: JsonRpcRequest, x_api_key: str | None = Header(default=None
         try:
             raw_input = req.params.get("input") or {}
             if not isinstance(raw_input, dict):
-                raise ValueError("params.input debe ser un objeto")
+                raise TypeError("params.input debe ser un objeto")
             inp = ToolInput(**raw_input)
             data = search_boedoc(inp.query, inp.lang, inp.limit)
             TOOL_INVOCATIONS.labels(tool=tool, status="ok").inc()
             return {"jsonrpc": "2.0", "id": req.id, "result": {"data": data}}
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - JSON-RPC error boundary: any tool failure becomes an error response
             TOOL_INVOCATIONS.labels(tool=tool, status="error").inc()
             span.record_exception(exc)
             return {"jsonrpc": "2.0", "id": req.id, "error": {"code": -32000, "message": str(exc)}}

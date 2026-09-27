@@ -2,6 +2,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
+
 from opentelemetry import trace
 
 DATA = Path(__file__).resolve().parents[1] / "data" / "boe_samples.json"
