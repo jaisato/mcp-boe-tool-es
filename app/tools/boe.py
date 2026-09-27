@@ -30,6 +30,8 @@ def _chunks(text: str):
 def search_boedoc(query: str, lang: str = "es", limit: int = 5):
     if limit < 1:
         raise ValueError("limit debe ser positivo")
+    if limit > 50:
+        raise ValueError("limit no puede superar 50")
     if lang != "es":
         raise ValueError("Esta demo solo soporta lang='es'")
     with tracer.start_as_current_span("boe.search") as span:
