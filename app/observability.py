@@ -1,11 +1,12 @@
 import os
-from prometheus_client import Counter, Histogram
+
 from opentelemetry import trace
+from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, ConsoleSpanExporter
-from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
-from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from prometheus_client import Counter, Histogram
 
 TOOL_INVOCATIONS = Counter("mcp_tool_invocations_total", "Total de invocaciones MCP", ["tool", "status"])
 TOOL_LATENCY = Histogram("mcp_tool_latency_seconds", "Latencia de tools MCP", ["tool"])
