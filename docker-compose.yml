@@ -2,7 +2,11 @@ services:
   api:
     build: .
     env_file: .env
-    ports: ["8000:8000"]
+    # Solo loopback: con APP_ENV=local (el de .env.example) la API acepta peticiones
+    # sin X-API-Key, y publicada en 0.0.0.0 quedaba abierta a toda la red local.
+    # Lo mismo vale para el resto: Grafana arranca con admin/admin y el collector
+    # acepta trazas de cualquiera. Entre contenedores se usa la red de Compose.
+    ports: ["127.0.0.1:8000:8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz').read()"]
       interval: 10s
@@ -14,13 +18,13 @@ services:
     profiles: ["observability"]
     command: ["--config=/etc/otelcol-contrib/config.yaml"]
     volumes: ["./otel/collector.yaml:/etc/otelcol-contrib/config.yaml:ro"]
-    ports: ["4317:4317", "4318:4318", "8889:8889"]
+    ports: ["127.0.0.1:4317:4317", "127.0.0.1:4318:4318", "127.0.0.1:8889:8889"]
 
   prometheus:
     image: prom/prometheus:v2.55.1
     profiles: ["observability"]
     volumes: ["./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
-    ports: ["9090:9090"]
+    ports: ["127.0.0.1:9090:9090"]
 
   grafana:
     image: grafana/grafana:11.4.0
@@ -30,4 +34,4 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: admin
     volumes:
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
-    ports: ["3000:3000"]
+    ports: ["127.0.0.1:3000:3000"]
