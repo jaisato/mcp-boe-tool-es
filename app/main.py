@@ -6,9 +6,12 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
+from .mcp_server import mcp as mcp_server
 from .models import JsonRpcRequest, ToolInput
 from .observability import TOOL_INVOCATIONS, TOOL_LATENCY, setup_otel
 from .tools.boe import search_boedoc
+
+__all__ = ["app", "mcp_server"]
 
 app = FastAPI(title="MCP BOE Tool ES", version="1.0.0")
 tracer = setup_otel(app)
