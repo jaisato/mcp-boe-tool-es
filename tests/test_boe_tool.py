@@ -1,3 +1,6 @@
+import asyncio
+
+from app.mcp_server import mcp
 from app.tools.boe import normalize_boe_id, search_boedoc
 
 
@@ -9,3 +12,14 @@ def test_search_has_hashes():
     assert res
     assert res[0]["boe_id"].startswith("BOE-A-")
     assert len(res[0]["chunks"][0]["chunk_sha256"]) == 64
+
+
+def test_fastmcp_server_exposes_search_boedoc():
+    tools = asyncio.run(mcp.list_tools())
+    names = [t.name for t in tools]
+    assert "search_boedoc" in names
+    content, _ = asyncio.run(
+        mcp.call_tool("search_boedoc", {"query": "contrato administrativo", "lang": "es", "limit": 2})
+    )
+    assert content
+    assert "BOE-A-" in content[0].text
