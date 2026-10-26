@@ -1,6 +1,7 @@
 import hashlib
 import json
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from opentelemetry import trace
@@ -18,8 +19,11 @@ def chunk_hash(text: str) -> str:
     normalized = re.sub(r"\s+", " ", text.strip()).lower()
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
-def _load():
-    return json.loads(DATA.read_text(encoding="utf-8"))
+@lru_cache(maxsize=1)
+def _load() -> tuple[dict, ...]:
+    # El corpus es estático y va dentro de la imagen: se lee y parsea una sola vez
+    # en vez de en cada invocación. Tupla para que nadie mute la copia compartida.
+    return tuple(json.loads(DATA.read_text(encoding="utf-8")))
 
 def _score(query: str, doc: dict) -> int:
     terms = [t for t in re.findall(r"\w+", query.lower()) if len(t) > 2]

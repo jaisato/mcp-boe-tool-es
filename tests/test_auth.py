@@ -60,3 +60,23 @@ def test_non_ascii_configured_key_is_accepted(monkeypatch):
     bad = c.post("/mcp/tool.invoke", json=PAYLOAD, headers={"x-api-key": b"clave-n"})
     assert bad.status_code == 401
     assert _api_key_matches("\u0100", "clave-ñ") is False
+
+
+def test_invalid_input_is_invalid_params(monkeypatch):
+    monkeypatch.setenv("MCP_API_KEY", "secret")
+    bad = {**PAYLOAD, "params": {"tool": "search_boedoc", "input": {"query": "ley", "lang": "en"}}}
+    r = client.post("/mcp/tool.invoke", json=bad, headers={"x-api-key": "secret"})
+    assert r.json()["error"]["code"] == -32602
+    assert "lang" in r.json()["error"]["message"]
+
+
+def test_internal_error_does_not_leak_details(monkeypatch):
+    monkeypatch.setenv("MCP_API_KEY", "secret")
+
+    def boom(*_args, **_kwargs):
+        raise OSError("[Errno 2] No such file: '/app/app/data/boe_samples.json'")
+
+    monkeypatch.setattr("app.main.search_boedoc", boom)
+    r = client.post("/mcp/tool.invoke", json=PAYLOAD, headers={"x-api-key": "secret"})
+    err = r.json()["error"]
+    assert err == {"code": -32603, "message": "internal error"}

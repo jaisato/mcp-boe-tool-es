@@ -5,6 +5,7 @@ import time
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from pydantic import ValidationError
 
 from .mcp_server import mcp as mcp_server
 from .models import JsonRpcRequest, ToolInput
@@ -66,9 +67,17 @@ def tool_invoke(req: JsonRpcRequest, x_api_key: str | None = Header(default=None
             data = search_boedoc(inp.query, inp.lang, inp.limit)
             TOOL_INVOCATIONS.labels(tool=tool, status="ok").inc()
             return {"jsonrpc": "2.0", "id": req.id, "result": {"data": data}}
-        except Exception as exc:  # noqa: BLE001 - JSON-RPC error boundary: any tool failure becomes an error response
+        except (ValidationError, ValueError, TypeError) as exc:
+            # Entrada inválida: el mensaje describe el fallo del propio cliente.
+            # (ValidationError hereda de ValueError; se nombra por claridad.)
             TOOL_INVOCATIONS.labels(tool=tool, status="error").inc()
             span.record_exception(exc)
-            return {"jsonrpc": "2.0", "id": req.id, "error": {"code": -32000, "message": str(exc)}}
+            return {"jsonrpc": "2.0", "id": req.id, "error": {"code": -32602, "message": str(exc)}}
+        except Exception as exc:  # noqa: BLE001 - JSON-RPC error boundary: any tool failure becomes an error response
+            # Fallo interno (E/S, JSON corrupto...): su texto puede llevar rutas o
+            # detalles del servidor, así que solo va a la traza, no al cliente.
+            TOOL_INVOCATIONS.labels(tool=tool, status="error").inc()
+            span.record_exception(exc)
+            return {"jsonrpc": "2.0", "id": req.id, "error": {"code": -32603, "message": "internal error"}}
         finally:
             TOOL_LATENCY.labels(tool=tool).observe(time.perf_counter() - start)
