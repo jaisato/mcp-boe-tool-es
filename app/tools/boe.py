@@ -42,7 +42,9 @@ def search_boedoc(query: str, lang: str = "es", limit: int = 5):
     if lang != "es":
         raise ValueError("Esta demo solo soporta lang='es'")
     with tracer.start_as_current_span("boe.search") as span:
-        span.set_attribute("query", query)
+        # El texto de la consulta lo escribe el usuario y puede contener datos
+        # personales (nombres, DNI...): a la traza solo va su longitud.
+        span.set_attribute("boe.query.length", len(query))
         docs = _load()
         ranked = sorted(((d, _score(query, d)) for d in docs), key=lambda x: x[1], reverse=True)
         results = []
