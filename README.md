@@ -105,7 +105,7 @@ El servicio exporta:
 
 - contador `mcp_tool_invocations_total`
 - histograma `mcp_tool_latency_seconds`
-- spans OTEL: `mcp.tool.invoke`, `boe.search`, `boe.rank`
+- spans OTEL: `mcp.tool.invoke` y `boe.search` (con la longitud de la consulta, no su texto)
 
 ## Despliegue producción Docker
 
