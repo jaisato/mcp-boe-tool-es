@@ -105,17 +105,20 @@ El servicio exporta:
 
 - contador `mcp_tool_invocations_total`
 - histograma `mcp_tool_latency_seconds`
-- spans OTEL: `mcp.tool.invoke`, `boe.search`, `boe.rank`
+- spans OTEL: `mcp.tool.invoke` y `boe.search` (con la longitud de la consulta, no su texto)
 
 ## Despliegue producción Docker
 
 ```bash
 cp .env.example .env.prod
-# editar .env.prod si procede
+# obligatorio: sustituir MCP_API_KEY=dev-key por una clave larga y aleatoria,
+# p. ej. la salida de `openssl rand -hex 32`
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
-Para un VPS barato, sitúa Nginx/Caddy delante y expón únicamente `8000` internamente. Recomendado: TLS en proxy, firewall y `MCP_API_KEY` obligatoria.
+`docker-compose.prod.yml` fija `APP_ENV=prod` aunque `.env.prod` diga otra cosa: fuera de `local` toda petición sin la cabecera `X-API-Key` correcta recibe 401, y si falta `MCP_API_KEY` la API responde 503 en vez de quedar abierta.
+
+Para un VPS barato, sitúa Nginx/Caddy delante y expón únicamente `8000` internamente. Recomendado: TLS en proxy y firewall.
 
 ## Seguridad y límites
 
