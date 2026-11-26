@@ -26,6 +26,11 @@ def metrics():
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
+# Valor de MCP_API_KEY en .env.example: es público (está en el repositorio), así
+# que fuera de APP_ENV=local equivale a no haber configurado ninguna clave.
+EXAMPLE_API_KEY = "dev-key"
+
+
 def _api_key_matches(received: str, expected: str) -> bool:
     # Starlette decodifica las cabeceras como latin-1: `encode("latin-1")` recupera
     # los bytes originales, que se comparan con la clave configurada en UTF-8.
@@ -41,6 +46,11 @@ def _api_key_matches(received: str, expected: str) -> bool:
 def tool_invoke(req: JsonRpcRequest, x_api_key: str | None = Header(default=None)):
     expected = os.getenv("MCP_API_KEY")
     is_local = os.getenv("APP_ENV") == "local"
+    if expected == EXAMPLE_API_KEY and not is_local:
+        # docker-compose.prod.yml fuerza APP_ENV=prod, pero un .env.prod copiado
+        # de .env.example trae esta clave: la API exigía una X-API-Key que
+        # cualquiera puede leer en el repositorio. Se falla cerrado, como sin clave.
+        raise HTTPException(status_code=503, detail="MCP_API_KEY is the public example value")
     if expected:
         # Solo en modo local se admite la ausencia de cabecera (dev). En cualquier
         # otro caso se exige la clave exacta; una cabecera vacía NO es válida.

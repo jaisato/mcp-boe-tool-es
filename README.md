@@ -116,7 +116,7 @@ cp .env.example .env.prod
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
-`docker-compose.prod.yml` fija `APP_ENV=prod` aunque `.env.prod` diga otra cosa: fuera de `local` toda petición sin la cabecera `X-API-Key` correcta recibe 401, y si falta `MCP_API_KEY` la API responde 503 en vez de quedar abierta.
+`docker-compose.prod.yml` fija `APP_ENV=prod` aunque `.env.prod` diga otra cosa: fuera de `local` toda petición sin la cabecera `X-API-Key` correcta recibe 401, y si falta `MCP_API_KEY`, o sigue siendo la de ejemplo (`dev-key`, pública en el repositorio), la API responde 503 en vez de quedar abierta.
 
 Para un VPS barato, sitúa Nginx/Caddy delante y expón únicamente `8000` internamente. Recomendado: TLS en proxy y firewall.
 
