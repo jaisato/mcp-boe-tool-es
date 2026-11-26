@@ -4,6 +4,7 @@ import time
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import Response
+from opentelemetry.trace import Span, Status, StatusCode
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import ValidationError
 
@@ -40,6 +41,27 @@ def _api_key_matches(received: str, expected: str) -> bool:
     except UnicodeEncodeError:
         return False
     return secrets.compare_digest(raw, expected.encode("utf-8"))
+
+
+def _record_input_error(span: Span, exc: Exception) -> None:
+    """Marca el span como error sin copiar en la traza lo que envió el cliente.
+
+    `span.record_exception(exc)` guarda `str(exc)`, y el de una ValidationError
+    repite el valor recibido (`input_value='contrato de Juan Pérez...'`): la
+    consulta del usuario, con los datos personales que lleve, acababa en la traza
+    aunque el span `boe.search` solo guarde su longitud. Se guarda el tipo de
+    error y, en las de validación, el campo y el tipo de cada fallo.
+    """
+    span.set_status(Status(StatusCode.ERROR, type(exc).__name__))
+    span.set_attribute("error.type", type(exc).__name__)
+    if isinstance(exc, ValidationError):
+        span.set_attribute(
+            "mcp.input.errors",
+            [
+                f"{'.'.join(str(parte) for parte in error['loc'])}:{error['type']}"
+                for error in exc.errors(include_input=False, include_url=False)
+            ],
+        )
 
 
 @app.post("/mcp/tool.invoke")
@@ -81,7 +103,7 @@ def tool_invoke(req: JsonRpcRequest, x_api_key: str | None = Header(default=None
             # Entrada inválida: el mensaje describe el fallo del propio cliente.
             # (ValidationError hereda de ValueError; se nombra por claridad.)
             TOOL_INVOCATIONS.labels(tool=tool, status="error").inc()
-            span.record_exception(exc)
+            _record_input_error(span, exc)
             return {"jsonrpc": "2.0", "id": req.id, "error": {"code": -32602, "message": str(exc)}}
         except Exception as exc:  # noqa: BLE001 - JSON-RPC error boundary: any tool failure becomes an error response
             # Fallo interno (E/S, JSON corrupto...): su texto puede llevar rutas o
