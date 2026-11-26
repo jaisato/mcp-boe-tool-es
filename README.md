@@ -79,6 +79,21 @@ Payload:
 }
 ```
 
+### Servidor MCP oficial (stdio)
+
+`app/mcp_server.py` expone la misma herramienta `search_boedoc` con el SDK oficial
+de MCP (FastMCP) por stdio, para clientes MCP locales (Claude Desktop, IDEs,
+inspector):
+
+```bash
+python -m app.mcp_server                                   # desde la raíz del repo
+docker compose run --rm -T --no-deps api python -m app.mcp_server   # con la imagen
+```
+
+Valida la entrada igual que el endpoint HTTP (`query` ≤ 1000 caracteres,
+`lang="es"`, `limit` 1–50). No pasa por `X-API-Key`: es un proceso local del
+propio cliente y no escucha en ningún puerto.
+
 ### `GET /metrics`
 
 Métricas Prometheus.
