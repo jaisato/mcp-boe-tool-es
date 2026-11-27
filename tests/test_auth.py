@@ -80,3 +80,20 @@ def test_internal_error_does_not_leak_details(monkeypatch):
     r = client.post("/mcp/tool.invoke", json=PAYLOAD, headers={"x-api-key": "secret"})
     err = r.json()["error"]
     assert err == {"code": -32603, "message": "internal error"}
+
+
+def test_example_key_fails_closed_outside_local(monkeypatch):
+    """`.env.prod` copiado de `.env.example` trae MCP_API_KEY=dev-key: con
+    APP_ENV=prod la API pedía una clave pública. Ahora responde 503, como sin clave."""
+    monkeypatch.setenv("MCP_API_KEY", "dev-key")
+    monkeypatch.setenv("APP_ENV", "prod")
+    r = client.post("/mcp/tool.invoke", json=PAYLOAD, headers={"x-api-key": "dev-key"})
+    assert r.status_code == 503
+    assert client.post("/mcp/tool.invoke", json=PAYLOAD).status_code == 503
+
+
+def test_example_key_still_works_in_local(monkeypatch):
+    monkeypatch.setenv("MCP_API_KEY", "dev-key")
+    monkeypatch.setenv("APP_ENV", "local")
+    r = client.post("/mcp/tool.invoke", json=PAYLOAD, headers={"x-api-key": "dev-key"})
+    assert r.status_code == 200 and r.json()["result"]["data"]

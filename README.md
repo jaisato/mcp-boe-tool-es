@@ -79,6 +79,21 @@ Payload:
 }
 ```
 
+### Servidor MCP oficial (stdio)
+
+`app/mcp_server.py` expone la misma herramienta `search_boedoc` con el SDK oficial
+de MCP (FastMCP) por stdio, para clientes MCP locales (Claude Desktop, IDEs,
+inspector):
+
+```bash
+python -m app.mcp_server                                   # desde la raíz del repo
+docker compose run --rm -T --no-deps api python -m app.mcp_server   # con la imagen
+```
+
+Valida la entrada igual que el endpoint HTTP (`query` ≤ 1000 caracteres,
+`lang="es"`, `limit` 1–50). No pasa por `X-API-Key`: es un proceso local del
+propio cliente y no escucha en ningún puerto.
+
 ### `GET /metrics`
 
 Métricas Prometheus.
@@ -116,7 +131,7 @@ cp .env.example .env.prod
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
-`docker-compose.prod.yml` fija `APP_ENV=prod` aunque `.env.prod` diga otra cosa: fuera de `local` toda petición sin la cabecera `X-API-Key` correcta recibe 401, y si falta `MCP_API_KEY` la API responde 503 en vez de quedar abierta.
+`docker-compose.prod.yml` fija `APP_ENV=prod` aunque `.env.prod` diga otra cosa: fuera de `local` toda petición sin la cabecera `X-API-Key` correcta recibe 401, y si falta `MCP_API_KEY`, o sigue siendo la de ejemplo (`dev-key`, pública en el repositorio), la API responde 503 en vez de quedar abierta.
 
 Para un VPS barato, sitúa Nginx/Caddy delante y expón únicamente `8000` internamente. Recomendado: TLS en proxy y firewall.
 
