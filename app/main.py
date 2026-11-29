@@ -12,7 +12,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from .mcp_server import mcp as mcp_server
 from .models import JsonRpcRequest, ToolInput
 from .observability import TOOL_INVOCATIONS, TOOL_LATENCY, setup_otel
-from .tools.boe import search_boedoc
+from .tools.boe import InvalidToolInput, search_boedoc
 
 __all__ = ["app", "mcp_server"]
 
@@ -152,14 +152,15 @@ def tool_invoke(req: JsonRpcRequest, x_api_key: str | None = Header(default=None
         try:
             raw_input = req.params.get("input") or {}
             if not isinstance(raw_input, dict):
-                raise TypeError("params.input debe ser un objeto")
+                raise InvalidToolInput("params.input debe ser un objeto")
             inp = ToolInput(**raw_input)
             data = search_boedoc(inp.query, inp.lang, inp.limit)
             TOOL_INVOCATIONS.labels(tool=tool, status="ok").inc()
             return {"jsonrpc": "2.0", "id": req.id, "result": {"data": data}}
-        except (ValidationError, ValueError, TypeError) as exc:
+        except (ValidationError, InvalidToolInput) as exc:
             # Entrada inválida: el mensaje describe el fallo del propio cliente.
-            # (ValidationError hereda de ValueError; se nombra por claridad.)
+            # Solo estas dos: un ValueError/TypeError cualquiera puede venir de un
+            # fallo interno (JSON corrupto...) y debe ir por la rama de abajo.
             TOOL_INVOCATIONS.labels(tool=tool, status="error").inc()
             _record_input_error(span, exc)
             return {"jsonrpc": "2.0", "id": req.id, "error": {"code": -32602, "message": str(exc)}}

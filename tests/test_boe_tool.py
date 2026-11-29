@@ -36,3 +36,24 @@ def test_fastmcp_internal_error_does_not_leak_details(monkeypatch):
     with pytest.raises(ToolError) as info:
         asyncio.run(mcp.call_tool("search_boedoc", {"query": "contrato"}))
     assert "boe_samples" not in str(info.value)
+
+
+def test_fastmcp_internal_value_error_is_generic(corrupt_corpus):
+    """El JSONDecodeError de un corpus corrupto llegaba al cliente MCP como si
+    fuera un error de su entrada, con el texto del decodificador."""
+    import pytest
+    from mcp.server.fastmcp.exceptions import ToolError
+
+    with pytest.raises(ToolError) as info:
+        asyncio.run(mcp.call_tool("search_boedoc", {"query": "contrato"}))
+    assert str(info.value).endswith("internal error")
+    assert "Expecting" not in str(info.value)
+
+
+def test_fastmcp_invalid_lang_is_reported_to_the_client():
+    import pytest
+    from mcp.server.fastmcp.exceptions import ToolError
+
+    with pytest.raises(ToolError) as info:
+        asyncio.run(mcp.call_tool("search_boedoc", {"query": "contrato", "lang": "en"}))
+    assert "lang='es'" in str(info.value)

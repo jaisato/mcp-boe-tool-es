@@ -4,10 +4,11 @@ import time
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
+from pydantic import ValidationError
 
 from .models import ToolInput
 from .observability import TOOL_INVOCATIONS, TOOL_LATENCY
-from .tools.boe import search_boedoc
+from .tools.boe import InvalidToolInput, search_boedoc
 
 mcp = FastMCP("mcp-boe-tool-es")
 
@@ -23,8 +24,9 @@ def search_boedoc_tool(query: str, lang: str = "es", limit: int = 5) -> list[dic
         results = search_boedoc(inp.query, inp.lang, inp.limit)
         TOOL_INVOCATIONS.labels(tool="search_boedoc", status="ok").inc()
         return results
-    except ValueError:
-        # Entrada inválida (incluye ValidationError): el mensaje es útil al cliente.
+    except (ValidationError, InvalidToolInput):
+        # Entrada inválida: el mensaje es útil al cliente. Un ValueError cualquiera
+        # (p. ej. el JSONDecodeError de un corpus corrupto) es un fallo interno.
         TOOL_INVOCATIONS.labels(tool="search_boedoc", status="error").inc()
         raise
     except Exception as exc:
