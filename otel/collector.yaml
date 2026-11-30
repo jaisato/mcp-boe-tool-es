@@ -1,8 +1,15 @@
 receivers:
   otlp:
     protocols:
+      # Desde la 0.104 el collector escucha por defecto en localhost: sin el
+      # endpoint explícito solo aceptaba conexiones desde su propio contenedor y
+      # la API (OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317) no podía
+      # entregar ninguna traza. Fuera de Compose los puertos siguen publicados
+      # solo en 127.0.0.1 (docker-compose.yml).
       grpc:
+        endpoint: 0.0.0.0:4317
       http:
+        endpoint: 0.0.0.0:4318
 processors:
   batch:
 exporters:

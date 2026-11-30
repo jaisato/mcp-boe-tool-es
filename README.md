@@ -139,4 +139,5 @@ Para un VPS barato, sitúa Nginx/Caddy delante y expón únicamente `8000` inter
 
 - La demo no descarga BOE real; usa corpus local permisivo de ejemplo para reproducibilidad.
 - En producción, añade rate limiting en el proxy y autenticación fuerte.
+- Las peticiones de más de 64 KiB reciben 413 sin que se lea el cuerpo entero (una válida ocupa ~1 KB): el JSON se parsea antes de comprobar `X-API-Key`, así que el tope protege también frente a clientes sin clave.
 - El hashing SHA-256 es por chunk de texto normalizado.

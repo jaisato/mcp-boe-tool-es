@@ -3,19 +3,77 @@ import secrets
 import time
 
 from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from opentelemetry.trace import Span, Status, StatusCode
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import ValidationError
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .mcp_server import mcp as mcp_server
 from .models import JsonRpcRequest, ToolInput
 from .observability import TOOL_INVOCATIONS, TOOL_LATENCY, setup_otel
-from .tools.boe import search_boedoc
+from .tools.boe import InvalidToolInput, search_boedoc
 
 __all__ = ["app", "mcp_server"]
 
+# Una petición válida ocupa ~1 KB (query ≤ 1000 caracteres; ~12 KB en el peor caso,
+# con cada carácter escapado como par suplente \uXXXX\uXXXX): 64 KiB sobra.
+MAX_BODY_BYTES = 64 * 1024
+BODY_TOO_LARGE = "request body too large"
+
+
+class BodySizeLimitMiddleware:
+    """Corta con 413 los cuerpos de más de ``max_bytes`` antes de leerlos enteros.
+
+    FastAPI lee y parsea el JSON del cuerpo antes de ejecutar el endpoint, y la
+    comprobación de X-API-Key está dentro del endpoint: sin este tope, cualquiera
+    sin clave podía mandar cientos de MB que se cargaban en memoria y se
+    convertían en objetos Python antes de recibir el 401. Con ``Content-Length``
+    se responde sin consumir el cuerpo; sin él (chunked) se cuentan los bytes
+    según llegan y se corta en cuanto se pasa del tope.
+    """
+
+    def __init__(self, app: ASGIApp, *, max_bytes: int) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        declared = _content_length(scope)
+        if declared is not None and declared > self.max_bytes:
+            await JSONResponse({"detail": BODY_TOO_LARGE}, status_code=413)(scope, receive, send)
+            return
+
+        received = 0
+
+        async def limited_receive() -> Message:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.max_bytes:
+                    # FastAPI relanza las HTTPException que surgen al leer el cuerpo
+                    # y la respuesta es un 413 sin que el endpoint llegue a ejecutarse.
+                    raise HTTPException(status_code=413, detail=BODY_TOO_LARGE)
+            return message
+
+        await self.app(scope, limited_receive, send)
+
+
+def _content_length(scope: Scope) -> int | None:
+    for name, value in scope.get("headers", []):
+        if name == b"content-length":
+            try:
+                return int(value)
+            except ValueError:
+                return None
+    return None
+
+
 app = FastAPI(title="MCP BOE Tool ES", version="1.0.0")
+app.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES)
 tracer = setup_otel(app)
 
 @app.get("/healthz")
@@ -94,14 +152,15 @@ def tool_invoke(req: JsonRpcRequest, x_api_key: str | None = Header(default=None
         try:
             raw_input = req.params.get("input") or {}
             if not isinstance(raw_input, dict):
-                raise TypeError("params.input debe ser un objeto")
+                raise InvalidToolInput("params.input debe ser un objeto")
             inp = ToolInput(**raw_input)
             data = search_boedoc(inp.query, inp.lang, inp.limit)
             TOOL_INVOCATIONS.labels(tool=tool, status="ok").inc()
             return {"jsonrpc": "2.0", "id": req.id, "result": {"data": data}}
-        except (ValidationError, ValueError, TypeError) as exc:
+        except (ValidationError, InvalidToolInput) as exc:
             # Entrada inválida: el mensaje describe el fallo del propio cliente.
-            # (ValidationError hereda de ValueError; se nombra por claridad.)
+            # Solo estas dos: un ValueError/TypeError cualquiera puede venir de un
+            # fallo interno (JSON corrupto...) y debe ir por la rama de abajo.
             TOOL_INVOCATIONS.labels(tool=tool, status="error").inc()
             _record_input_error(span, exc)
             return {"jsonrpc": "2.0", "id": req.id, "error": {"code": -32602, "message": str(exc)}}

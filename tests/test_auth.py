@@ -97,3 +97,29 @@ def test_example_key_still_works_in_local(monkeypatch):
     monkeypatch.setenv("APP_ENV", "local")
     r = client.post("/mcp/tool.invoke", json=PAYLOAD, headers={"x-api-key": "dev-key"})
     assert r.status_code == 200 and r.json()["result"]["data"]
+
+
+def test_internal_value_error_is_internal_not_invalid_params(monkeypatch, corrupt_corpus):
+    """JSONDecodeError hereda de ValueError: con un corpus corrupto la API
+    respondía -32602 ("invalid params") con el texto del decodificador."""
+    monkeypatch.setenv("MCP_API_KEY", "secret")
+    r = client.post("/mcp/tool.invoke", json=PAYLOAD, headers={"x-api-key": "secret"})
+    assert r.json()["error"] == {"code": -32603, "message": "internal error"}
+
+
+def test_internal_type_error_is_internal_not_invalid_params(monkeypatch):
+    monkeypatch.setenv("MCP_API_KEY", "secret")
+
+    def boom(*_args, **_kwargs):
+        raise TypeError("unsupported operand type(s) for +: 'NoneType' and 'str'")
+
+    monkeypatch.setattr("app.main.search_boedoc", boom)
+    r = client.post("/mcp/tool.invoke", json=PAYLOAD, headers={"x-api-key": "secret"})
+    assert r.json()["error"] == {"code": -32603, "message": "internal error"}
+
+
+def test_non_object_input_is_still_invalid_params(monkeypatch):
+    monkeypatch.setenv("MCP_API_KEY", "secret")
+    bad = {**PAYLOAD, "params": {"tool": "search_boedoc", "input": ["x"]}}
+    r = client.post("/mcp/tool.invoke", json=bad, headers={"x-api-key": "secret"})
+    assert r.json()["error"] == {"code": -32602, "message": "params.input debe ser un objeto"}

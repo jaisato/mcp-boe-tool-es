@@ -9,6 +9,17 @@ from opentelemetry import trace
 DATA = Path(__file__).resolve().parents[1] / "data" / "boe_samples.json"
 tracer = trace.get_tracer(__name__)
 
+
+class InvalidToolInput(ValueError):
+    """Entrada fuera de lo que admite la tool: es un error del cliente.
+
+    Es la única ValueError que los dos servidores devuelven tal cual. Antes
+    capturaban cualquier ValueError/TypeError, y un fallo interno que hereda de
+    ellas (el JSONDecodeError o UnicodeDecodeError de un corpus corrupto, un
+    TypeError de un documento sin título) salía como "invalid params" con su texto.
+    """
+
+
 def normalize_boe_id(raw: str) -> str:
     m = re.search(r"BOE[- ]([A-Z])[- ](\d{4})[- ](\d+)", raw.upper())
     if not m:
@@ -36,11 +47,11 @@ def _chunks(text: str):
 
 def search_boedoc(query: str, lang: str = "es", limit: int = 5):
     if limit < 1:
-        raise ValueError("limit debe ser positivo")
+        raise InvalidToolInput("limit debe ser positivo")
     if limit > 50:
-        raise ValueError("limit no puede superar 50")
+        raise InvalidToolInput("limit no puede superar 50")
     if lang != "es":
-        raise ValueError("Esta demo solo soporta lang='es'")
+        raise InvalidToolInput("Esta demo solo soporta lang='es'")
     with tracer.start_as_current_span("boe.search") as span:
         # El texto de la consulta lo escribe el usuario y puede contener datos
         # personales (nombres, DNI...): a la traza solo va su longitud.
