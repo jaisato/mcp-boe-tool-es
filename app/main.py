@@ -12,6 +12,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from .mcp_server import mcp as mcp_server
 from .models import JsonRpcRequest, ToolInput
 from .observability import TOOL_INVOCATIONS, TOOL_LATENCY, setup_otel
+from .strict_json import StrictJSONRoute
 from .tools.boe import InvalidToolInput, search_boedoc
 
 __all__ = ["app", "mcp_server"]
@@ -73,6 +74,8 @@ def _content_length(scope: Scope) -> int | None:
 
 
 app = FastAPI(title="MCP BOE Tool ES", version="1.0.0")
+# Antes de declarar las rutas: NaN/Infinity y surrogates sueltos dan 422 (ver strict_json.py).
+app.router.route_class = StrictJSONRoute
 app.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES)
 tracer = setup_otel(app)
 
